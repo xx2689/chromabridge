@@ -195,26 +195,38 @@ cmd_mac() {
       --hidpi "${STREAM_HIDPI}" \
       --state-file "${STATE_FILE}" \
       </dev/null >"${SENDER_LOG}" 2>&1 &
-    disown 2>/dev/null || true
+    local sender_pid=$!
+    disown "${sender_pid}" 2>/dev/null || true
 
     local ready=0
-    for _ in {1..20}; do
-      if [[ -f "${SENDER_LOG}" ]] && /usr/bin/grep -q "READY=1" "${SENDER_LOG}"; then
-        ready=1
+    local no_perm=0
+    for i in {1..24}; do
+      /bin/sleep 0.25
+      if [[ -f "${SENDER_LOG}" ]]; then
+        if /usr/bin/grep -q "SCREEN_CAPTURE_ACCESS=0" "${SENDER_LOG}"; then
+          no_perm=1
+          break
+        fi
+        if /usr/bin/grep -q "READY=1" "${SENDER_LOG}"; then
+          ready=1
+          break
+        fi
+      fi
+      if ! kill -0 "${sender_pid}" 2>/dev/null; then
+        [[ -f "${SENDER_LOG}" ]] && /usr/bin/grep -q "SCREEN_CAPTURE_ACCESS=0" "${SENDER_LOG}" && no_perm=1
         break
       fi
-      /bin/sleep 0.25
     done
 
-    if [[ "${ready}" != "1" ]] || ! /usr/bin/pgrep -x ChromaBridgeSender >/dev/null 2>&1; then
+    if [[ "${no_perm}" == "1" ]]; then
+      echo "ACTION REQUIRED: Grant or refresh Screen Recording permission in System Settings -> Privacy & Security -> Screen & System Audio Recording (if updated, select ChromaBridge.app, click '-', then '+' to re-add)." >&2
+      /usr/bin/open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+      exit 2
+    fi
+    if [[ "${ready}" != "1" ]] || ! kill -0 "${sender_pid}" 2>/dev/null; then
       echo "ERROR: ChromaBridgeSender failed to start. Log:" >&2
       cat "${SENDER_LOG}" >&2 || true
       exit 1
-    fi
-    if /usr/bin/grep -q "SCREEN_CAPTURE_ACCESS=0" "${SENDER_LOG}"; then
-      echo "ACTION REQUIRED: Grant Screen Recording permission in System Settings -> Privacy & Security -> Screen & System Audio Recording." >&2
-      /usr/bin/open "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-      exit 2
     fi
 
     local did

@@ -60,6 +60,20 @@ final class L10n {
     func langAuto() -> String     { isZH ? "跟随系统 (Auto)" : "Auto (System)" }
     func quit() -> String         { isZH ? "退出菜单栏" : "Quit ChromaBridge" }
 
+    func permAlertTitle() -> String {
+        isZH ? "需要授权「录屏与系统录音」权限" : "Screen Recording Permission Required"
+    }
+
+    func permAlertMessage() -> String {
+        isZH
+            ? "ChromaBridge 无法捕获虚拟副屏画面。\n\n• 首次使用：请在「系统设置 → 隐私与安全性 → 录屏与系统录音」中开启 ChromaBridge.app。\n• 刚更新版本：即使开关已亮，也请先选中 ChromaBridge.app → 点左下角「-」删除旧条目 → 再点「+」重新添加，然后重新打开即可。"
+            : "ChromaBridge cannot capture the virtual display.\n\n• First-time setup: enable ChromaBridge.app in System Settings → Privacy & Security → Screen & System Audio Recording.\n• After updating an ad-hoc build: select ChromaBridge.app, click '-' to remove the old entry, click '+' to re-add it, then reopen ChromaBridge."
+    }
+
+    func openSettingsBtn() -> String { isZH ? "打开系统设置" : "Open System Settings" }
+    func okBtn() -> String           { isZH ? "知道了" : "OK" }
+    func errAlertTitle() -> String   { isZH ? "切换副屏失败" : "Failed to Switch Display" }
+
     func tooltip(_ s: BridgeState) -> String {
         switch s {
         case .active: return isZH ? "ChromaBridge：Mac 扩展副屏运行中（⌘⌥⇧W 切到 Windows）" : "ChromaBridge: Mac 4:4:4 Display Active (⌘⌥⇧W to switch to Windows)"
@@ -276,17 +290,57 @@ final class MenuBarController: NSObject {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self = self else { return }
             let p = Process()
+            let errPipe = Pipe()
             p.executableURL = URL(fileURLWithPath: self.cliPath)
             p.arguments = [subcommand]
             p.standardOutput = Pipe()
-            p.standardError = Pipe()
-            try? p.run()
-            p.waitUntilExit()
+            p.standardError = errPipe
+            var status: Int32 = -1
+            var errText = ""
+            do {
+                try p.run()
+                p.waitUntilExit()
+                status = p.terminationStatus
+                let data = errPipe.fileHandleForReading.readDataToEndOfFile()
+                errText = String(data: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            } catch {
+                errText = error.localizedDescription
+            }
             DispatchQueue.main.async {
                 self.isBusy = false
                 self.refreshStatus()
+                if status == 2 {
+                    self.showScreenPermissionAlert()
+                } else if status != 0 && !errText.isEmpty {
+                    self.showErrorAlert(message: errText)
+                }
             }
         }
+    }
+
+    private func showScreenPermissionAlert() {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = l10n.permAlertTitle()
+        alert.informativeText = l10n.permAlertMessage()
+        alert.addButton(withTitle: l10n.openSettingsBtn())
+        alert.addButton(withTitle: l10n.okBtn())
+        if alert.runModal() == .alertFirstButtonReturn {
+            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
+                NSWorkspace.shared.open(url)
+            }
+        }
+    }
+
+    private func showErrorAlert(message: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = l10n.errAlertTitle()
+        alert.informativeText = message
+        alert.addButton(withTitle: l10n.okBtn())
+        alert.runModal()
     }
 
     @objc func onToggle()   { runCLI("toggle") }

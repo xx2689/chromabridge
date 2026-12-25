@@ -73,6 +73,28 @@ if [[ -f "${ROOT}/assets/ChromaBridge.icns" ]]; then
   cp "${ROOT}/assets/ChromaBridge.icns" "${APP}/Contents/Resources/ChromaBridge.icns"
 fi
 
-codesign --force --deep --sign - "${APP}" >/dev/null 2>&1 || true
-echo "Built unified app: ${APP}"
+# 4. Code-sign with persistent certificate when available (preserves TCC Screen Recording across rebuilds)
+SIGN_ID="${CHROMABRIDGE_SIGN_IDENTITY:-}"
+if [[ -z "${SIGN_ID}" ]]; then
+  SIGN_ID="$(security find-identity -v -p codesigning 2>/dev/null | awk -F'"' '/Developer ID Application:/{print $2; exit}' || true)"
+fi
+if [[ -z "${SIGN_ID}" ]]; then
+  LOCAL_CERT="${CHROMABRIDGE_LOCAL_CERT_NAME:-ChromaBridge Local Signer}"
+  if security find-identity -v -p codesigning 2>/dev/null | grep -Fq "\"${LOCAL_CERT}\""; then
+    SIGN_ID="${LOCAL_CERT}"
+  fi
+fi
+if [[ -z "${SIGN_ID}" ]]; then
+  SIGN_ID="-"
+fi
+
+SIGN_OPTS=()
+if [[ "${SIGN_ID}" == Developer\ ID\ Application:* ]]; then
+  SIGN_OPTS+=(--options runtime --timestamp)
+fi
+
+# Sign nested helper explicitly with a stable identifier before signing the outer bundle (avoid deprecated --deep)
+codesign --force --sign "${SIGN_ID}" --identifier "io.chromabridge.sender" "${SIGN_OPTS[@]}" "${SENDER_BIN}"
+codesign --force --sign "${SIGN_ID}" --identifier "io.chromabridge.app" "${SIGN_OPTS[@]}" "${APP}"
+echo "Built unified app: ${APP} (signed with: ${SIGN_ID})"
 ls -lh "${MENU_BIN}" "${SENDER_BIN}"

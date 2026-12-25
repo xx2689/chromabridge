@@ -27,7 +27,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Shell syntax check
         run: |
-          zsh -n cli/chromabridge macos/build.sh windows/build.sh scripts/install-mac.sh scripts/deploy-via-ssh.sh
+          zsh -n cli/chromabridge macos/build.sh windows/build.sh scripts/install-mac.sh scripts/deploy-via-ssh.sh scripts/setup-local-signing.sh
       - name: Build macOS sender
         run: |
           chmod +x macos/build.sh

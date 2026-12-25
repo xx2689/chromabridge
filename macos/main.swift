@@ -98,6 +98,11 @@ final class AppRunner {
         let hasPerm = CGPreflightScreenCaptureAccess()
         print("SCREEN_CAPTURE_ACCESS=\(hasPerm ? 1 : 0)")
         fflush(stdout)
+        if !hasPerm {
+            _ = CGRequestScreenCaptureAccess()
+            fputs("ERROR: Screen Recording permission is missing or stale for ChromaBridge.app.\n", stderr)
+            exit(2)
+        }
 
         try vdisp.start()
         print("DISPLAY_ID=\(vdisp.displayID)")

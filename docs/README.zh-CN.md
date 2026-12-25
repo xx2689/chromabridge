@@ -144,6 +144,8 @@ chromabridge doctor   # 检查 VideoToolbox 4:4:4 硬件能力与 SSH 连通性
 
 ## 丝滑拖窗与 Wi-Fi 优化建议
 
+- **更新后录屏权限说明**：GitHub Releases 免费预编译包使用 `ad-hoc` 临时签名，大版本升级后若 macOS 提示权限失效，软件会自动弹窗引导（在「录屏与系统录音」里先选中 `ChromaBridge.app` 点 **`-`** 删除旧条目，再点 **`+`** 重新添加即可）。如果你从源码自建，只需执行一次 `./scripts/setup-local-signing.sh` 在本机钥匙串创建固定本地签名证书，`macos/build.sh` 会自动复用该证书，**之后无论重编多少次都永久不再掉录屏权限**。
+
 - **匹配显示器刷新率**：在 `~/.config/chromabridge/config.env` 中将 `STREAM_FPS` 设为与 Windows 显示器一致的刷新率（如 `60` 或 `75`），避免 60fps 映射到 75Hz 屏幕产生拍频卡顿。
 - **macOS Wi-Fi `awdl0` 周期性断流排查**：macOS 无线网卡在非 149/44 信道上开启隔空投送/接力（`awdl0`）时，可能每隔 ~530ms 离道扫描约 ~90ms，导致拖动大窗口时每秒卡顿 2 次。运行 `chromabridge doctor` 可自动检测该问题；根治方法任选其一：
   1. 将路由器 5GHz 信道设为 **149**（或 **44**），与 AWDL 社交信道一致（无需关闭隔空投送）；

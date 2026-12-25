@@ -167,9 +167,11 @@ chromabridge off      # Stop all processes cleanly (zero background daemons)
 chromabridge doctor   # Probe VideoToolbox HEVC 4:4:4 hardware support & SSH
 ```
 
-> **First-run notes**:
+> **First-run & upgrade notes**:
 > 1. macOS requires **Screen Recording** permission once (**System Settings → Privacy & Security → Screen & System Audio Recording**).
-> 2. Arrange `ChromaBridge 4:4:4` to the left/right of your existing monitors in **System Settings → Displays** once; macOS remembers its position via its stable virtual display ID.
+> 2. If you upgrade an ad-hoc prebuilt `ChromaBridge.app` from GitHub Releases and macOS invalidates its Screen Recording entry, ChromaBridge will automatically alert you: select `ChromaBridge.app`, click **`-`** to remove the stale entry, then click **`+`** to re-add it.
+> 3. **Building from source?** Run `./scripts/setup-local-signing.sh` once to create a free persistent local signing certificate (`ChromaBridge Local Signer`). `macos/build.sh` picks it up automatically so local rebuilds **never** lose Screen Recording permission again.
+> 4. Arrange `ChromaBridge 4:4:4` to the left/right of your existing monitors in **System Settings → Displays** once; macOS remembers its position via its stable virtual display ID.
 
 ### Direct Mode (Without SSH)
 
@@ -197,7 +199,7 @@ chromabridge doctor   # Probe VideoToolbox HEVC 4:4:4 hardware support & SSH
 │        │  HEVC_Main444_AutoLevel (HW=1, PrioritizeSpeed, 0 B-frames)    │
 │        ▼                                                                │
 │  VideoToolbox ──▶ Annex-B (VPS/SPS/PPS + Frame + AUD Immediate Flush)   │
-│        │  TCP_NODELAY + NET_SERVICE_TYPE_VI (:48100, 512 KB buffer)     │
+│        │  TCP_NODELAY + NET_SERVICE_TYPE_VI (:48100, 256 KB buffer)     │
 └────────┼────────────────────────────────────────────────────────────────┘
          │  Local Network (~3 ms RTT)
          ▼
