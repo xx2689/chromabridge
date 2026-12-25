@@ -33,11 +33,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Import Apple Developer ID certificate (optional)
-        if: ${{ secrets.MACOS_CERT_P12 != '' }}
         env:
           MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
           MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
         run: |
+          if [[ -z "${MACOS_CERT_P12:-}" ]]; then
+            echo "No MACOS_CERT_P12 secret configured; skipping Developer ID import (will use ad-hoc signing)."
+            exit 0
+          fi
           KEYCHAIN_PATH="$RUNNER_TEMP/app-signing.keychain-db"
           KEYCHAIN_PASS="ci-temp-keychain"
           security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
