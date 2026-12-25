@@ -2,6 +2,14 @@
 
 All notable changes to ChromaBridge will be documented in this file.
 
+## [0.2.3] - 2026-12-25
+
+### Added & Fixed (Signing Persistence, Permission UX & Startup Reliability)
+- **Persistent Local Code Signing (`scripts/setup-local-signing.sh`, `macos/build.sh`)**: Added a one-time helper to create a local 10-year Code Signing certificate (`ChromaBridge Local Signer`) in the login keychain. `macos/build.sh` now signs `ChromaBridgeSender` (`io.chromabridge.sender`) and `ChromaBridge.app` (`io.chromabridge.app`) explicitly (replacing deprecated `--deep`), auto-selecting `CHROMABRIDGE_SIGN_IDENTITY` → `Developer ID Application` → `ChromaBridge Local Signer` → ad-hoc `-`, so local rebuilds preserve macOS Screen Recording permissions permanently.
+- **Native Screen Recording Alert & Fast Permission Detection (`macos/main.swift`, `cli/chromabridge`, `macos/MenuBar.swift`)**: `ChromaBridgeSender` now checks `CGPreflightScreenCaptureAccess()` at startup before creating a virtual display and exits fast with code `2`; `ChromaBridge.app` catches exit code `2` and displays a bilingual (EN/ZH) native alert explaining how to refresh Screen Recording permissions (remove `-` and re-add `+` after ad-hoc updates) with a one-click **Open System Settings** button.
+- **Startup Race Fix (`cli/chromabridge`)**: Tracked the exact spawned `sender_pid=$!` and checked liveness with `kill -0` after `0.25s` instead of racing `pgrep -x ChromaBridgeSender` before `nohup` finished `exec`, eliminating false `"ChromaBridgeSender failed to start"` popups on cold launch.
+- **CI Optional Apple Developer ID Support (`.github/workflows/release.yml`)**: Added optional `MACOS_CERT_P12` / `MACOS_CERT_PASSWORD` / `MACOS_SIGN_IDENTITY` secrets support for signed releases without breaking zero-config ad-hoc builds.
+
 ## [0.2.2] - 2026-12-09
 
 ### Fixed (Eliminate False-Positive Congestion Drops on Active Scrolling/Dragging)
