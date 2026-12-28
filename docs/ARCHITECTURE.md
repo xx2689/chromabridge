@@ -11,7 +11,7 @@ This document summarizes the key engineering decisions behind ChromaBridge's end
 
 ## 2. Event-Driven Zero-Copy Capture (`macos/Capture.swift`)
 
-- Uses `CGDisplayStream` with `kCVPixelFormatType_32BGRA`, `minimumFrameTime = 0.0`, `queueDepth = 4`, and `showCursor = true`.
+- Uses `CGDisplayStream` with `kCVPixelFormatType_32BGRA`, `minimumFrameTime = 0.0`, `queueDepth = 4`, and dynamic `showCursor` (automatically disabled when the native UDP cursor overlay is active, falling back to `true` for older clients).
 - Setting `minimumFrameTime = 0.0` avoids rejecting compositor VSync callbacks that arrive `<0.5 ms` early due to OS timer jitter; the virtual display's own refresh rate paces WindowServer cleanly.
 - Inspects `CGDisplayStreamUpdate` (`dirtyRects` / `movedRects`): when nothing on the virtual display changes, zero frames are encoded or transmitted (`0.0%` CPU idle).
 - Wraps each `IOSurface` directly into a `CVPixelBuffer` via `CVPixelBufferCreateWithIOSurface` (zero RAM copy) and manages `IOSurfaceIncrementUseCount` / `IOSurfaceDecrementUseCount` safely across async hardware encoding.
@@ -30,9 +30,10 @@ This document summarizes the key engineering decisions behind ChromaBridge's end
 
 ## 4. Transport, QoS & Backpressure (`macos/Server.swift`)
 
-- Single-client POSIX TCP server with `TCP_NODELAY`, `SO_NOSIGPIPE`, `SO_NET_SERVICE_TYPE = NET_SERVICE_TYPE_VI` (WMM Interactive Video QoS), and `SO_SNDBUF = 512 KB`.
+- Single-client POSIX TCP server with `TCP_NODELAY`, `SO_NOSIGPIPE`, `SO_NET_SERVICE_TYPE = NET_SERVICE_TYPE_VI` (WMM Interactive Video QoS), and `SO_SNDBUF = 256 KB`.
 - Dedicated serial send queue prevents network stalls from blocking capture or encoding.
-- If `pendingPackets >= 4`, non-keyframes are dropped and a fresh IDR is requested—preventing unbounded latency accumulation on transient Wi-Fi jitter.
+- Sustained kernel backpressure guard (`SO_NWRITE > 128 KB` for 3 consecutive frames outside a `150 ms` post-IDR grace window, or `pendingPackets >= 3`) drops stale P-frames and waits for the socket to drain before requesting a single recovery IDR—preventing both FIFO backlog buildup and keyframe storms.
+- **Native 250 Hz Cursor Side-Channel (`macos/CursorServer.swift`, `windows/cursor.go`)**: Runs over UDP (`TCP_PORT + 1`, default `48101`). Windows initiates outbound `CBHI` keepalives every `1.5 s` (no Windows Firewall rules required); macOS replies with 16-byte normalized position packets (`250 Hz` on virtual display, `40 Hz` elsewhere) and raw-DEFLATE-compressed premultiplied BGRA32 cursor bitmaps (`NSCursor.currentSystem`) only when the cursor shape changes. Windows renders the cursor via a Per-Monitor DPI v2 click-through topmost layered window (`UpdateLayeredWindow` + `SetWindowPos`), cutting mouse latency from `~50–65 ms` to `~3–6 ms`.
 - On client connect, immediately encodes an IDR plus two rapid follow-up frames (30 ms / 70 ms) so decoder probing finishes in ~80–300 ms even on a completely static desktop.
 
 ## 5. Windows Receiver, Decoder & Single-Pass VSync Rendering (`windows/main.go`, `windows/decoder.go`)
@@ -43,7 +44,7 @@ This document summarizes the key engineering decisions behind ChromaBridge's end
   - **Intel, AMD & generic GPUs**: defaults to `--hwdec=no --vd-lavc-threads=4 --vd-lavc-o=thread_type=slice --gpu-api=d3d11`. Passing `--vd-lavc-threads=4` *after* `--profile=low-latency` prevents the profile from forcing single-threaded decode; HEVC Wavefront Parallel Processing (WPP) achieves `~2.5 ms/frame` with zero frame-reordering delay (`~1.8×` faster than Intel `hevc_qsv` system-memory transfer, ~1% CPU at 60–75 Hz, `0%` idle, and immune to GPU 4:4:4 driver quirks).
   - **Explicit `--decoder=qsv`**: still available for Intel oneVPL hardware 4:4:4 (`async_depth=1`), avoiding Intel Windows Vulkan Video drivers that currently output all-zero YUV (solid green) on HEVC RExt 4:4:4.
 - **Single-Pass GPU + VSync Frame Pacing**:
-  - Uses `--vo=gpu --gpu-dumb-mode=yes --dither-depth=no --swapchain-depth=2 --d3d11-sync-interval=1`.
+  - Uses `--vo=gpu --gpu-dumb-mode=yes --dither-depth=no --swapchain-depth=1 --demuxer-max-bytes=64KiB --demuxer-max-back-bytes=0 --d3d11-sync-interval=1`.
   - `--gpu-dumb-mode=yes` collapses `mpv`'s default 5-pass 16-bit FBO cinema pipeline (`~5.4 ms`) into a single YUV444→RGB shader pass (`~3.0 ms`, `-44%`).
   - `--d3d11-sync-interval=1` aligns DXGI flip-model presentation to the monitor's physical VBlank, eliminating the double-hold/frame-discard judder caused by unsynchronized `sync-interval=0` under ±2 ms Wi-Fi arrival jitter.
 

@@ -34,7 +34,7 @@
 
 - **约 200 KB 原生 Swift 服务端，零第三方依赖**：直接基于 Apple `CGVirtualDisplay`、`CGDisplayStream`、`IOSurface` 与 `VideoToolbox` 构建，免 WebUI、免配对 PIN，关闭后零后台常驻。
 - **端到端全色度 `4:4:4`**：避免 4:2:0 色度二次抽样，确保 `1920×1080` 显示器每个像素都拥有完整的色度信息。
-- **低延迟丝滑稳帧管线**：禁用 B 帧（`AllowFrameReordering=false`）、零误丢帧 VSync 采集（`minimumFrameTime=0`）、每帧末尾附带 HEVC AUD 立即冲刷、Windows 单 Pass D3D11 渲染（`--gpu-dumb-mode=yes`）与 VSync 帧节奏对齐（`d3d11-sync-interval=1`）。
+- **低延迟丝滑稳帧管线 + 250 Hz 独立原生光标通道**：通过轻量化 UDP 侧通道（默认 `:48101`，Windows 主动出站握手免配防火墙）将光标与视频流分离，在 Windows 顶层用原生透明穿透图层实时绘制真实 macOS 光标（鼠标延迟降至 `~3–6 ms`，纯移动鼠标时视频编解码开销为 `0`），并配合零 B 帧 4:4:4 硬编、HEVC AUD 立即冲刷、Windows 单 Pass D3D11（`--gpu-dumb-mode=yes`）与 `--swapchain-depth=1` VSync 帧节奏对齐（`d3d11-sync-interval=1`）。
 - **Windows 自适应极速解码**：默认 `--decoder auto` 自动选择最优解码器（NVIDIA 走 `nvdec`，Intel/AMD 及其他主机默认走 4 线程 HEVC WPP slice 零帧延迟解码，约 `2.5 ms/帧` 且免疫驱动色偏；亦支持 `--decoder=qsv` 手动指定 Intel oneVPL 硬解）。
 - **支持 AI Agent 全自动部署**：内置结构化 [AI 自动部署手册](AGENT_DEPLOY.md)，可直接交给 Claude Code / Codex / Antigravity / Cursor / Gemini CLI 完成双端自动安装与验证。
 

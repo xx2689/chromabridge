@@ -11,10 +11,13 @@ final class DisplayCapture {
     private let onFrame: (CVPixelBuffer) -> Void
     private var stream: CGDisplayStream?
     private let captureQueue = DispatchQueue(label: "io.chromabridge.capture", qos: .userInteractive)
+    private let streamLock = NSLock()
     private let lastFrameLock = NSLock()
     private var lastSurface: IOSurface?
     private var lastPixelBuffer: CVPixelBuffer?
     private var frameCounter: UInt64 = 0
+    private var showCursor = true
+    private var isStarted = false
 
     init(displayID: CGDirectDisplayID, width: Int, height: Int, fps: Int, onFrame: @escaping (CVPixelBuffer) -> Void) {
         self.displayID = displayID
@@ -31,12 +34,35 @@ final class DisplayCapture {
         return pb
     }
 
+    func setShowCursor(_ enabled: Bool) {
+        streamLock.lock()
+        defer { streamLock.unlock() }
+        guard showCursor != enabled else { return }
+        showCursor = enabled
+        guard isStarted else { return }
+        stream?.stop()
+        stream = nil
+        do {
+            try startStreamLocked()
+            fputs("[capture] video cursor \(enabled ? "enabled (fallback)" : "disabled (native UDP cursor active)")\n", stderr)
+        } catch {
+            fputs("[capture] setShowCursor restart error: \(error.localizedDescription)\n", stderr)
+        }
+    }
+
     func start() throws {
+        streamLock.lock()
+        defer { streamLock.unlock() }
+        try startStreamLocked()
+        isStarted = true
+    }
+
+    private func startStreamLocked() throws {
         // Use minimumFrameTime = 0 so CGDisplayStream delivers every virtual display VSync
         // without rejecting callbacks that arrive <0.5ms early due to OS timer jitter.
         // The virtual display's own refresh rate already paces WindowServer compositing.
         let props: [CFString: Any] = [
-            CGDisplayStream.showCursor: kCFBooleanTrue as Any,
+            CGDisplayStream.showCursor: (showCursor ? kCFBooleanTrue : kCFBooleanFalse) as Any,
             CGDisplayStream.minimumFrameTime: 0.0,
             CGDisplayStream.queueDepth: 4,
             CGDisplayStream.preserveAspectRatio: kCFBooleanTrue as Any,
@@ -103,8 +129,11 @@ final class DisplayCapture {
     }
 
     func stop() {
+        streamLock.lock()
+        isStarted = false
         stream?.stop()
         stream = nil
+        streamLock.unlock()
         lastFrameLock.lock()
         let old = lastSurface
         lastSurface = nil

@@ -93,6 +93,8 @@ func main() {
 	windowedFlag := flag.Bool("windowed", false, "Run in a normal window instead of borderless fullscreen")
 	flag.Parse()
 
+	enablePerMonitorDPI()
+
 	exePath, err := os.Executable()
 	if err != nil {
 		os.Exit(1)
@@ -128,7 +130,7 @@ func main() {
 			"--vo=gpu",
 			"--gpu-dumb-mode=yes",
 			"--dither-depth=no",
-			"--swapchain-depth=2",
+			"--swapchain-depth=1",
 			"--video-latency-hacks=yes",
 			"--no-osc",
 			"--no-osd-bar",
@@ -153,7 +155,9 @@ func main() {
 		cmd := exec.Command(mpvPath, args...)
 		cmd.Dir = dir
 		cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNoWindow}
+		overlay := startCursorOverlay(host, *portFlag)
 		runErr := cmd.Run()
+		overlay.Stop()
 
 		// Exit cleanly when the user intentionally pressed Alt+F4 or Ctrl+Alt+Q (mpv quit 42).
 		var exitErr *exec.ExitError

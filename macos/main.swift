@@ -65,6 +65,7 @@ final class AppRunner {
     var encoder: HEVC444Encoder!
     var capture: DisplayCapture!
     var server: StreamServer!
+    var cursorServer: CursorServer?
     private var heartbeatTimer: DispatchSourceTimer?
     private var statsTimer: DispatchSourceTimer?
     private var lastBytes: UInt64 = 0
@@ -159,6 +160,18 @@ final class AppRunner {
             self.encoder.encode(pixelBuffer: pixelBuffer)
         }
         try capture.start()
+        let cursorPort = config.port &+ 1
+        let cs = CursorServer(bindHost: config.bindHost, port: cursorPort, displayID: vdisp.displayID) { [weak self] active in
+            guard let self = self, !self.isParked else { return }
+            self.capture?.setShowCursor(!active)
+        }
+        do {
+            try cs.start()
+            self.cursorServer = cs
+            print("CURSOR_UDP=\(config.bindHost):\(cursorPort)")
+        } catch {
+            fputs("[cursor] warning: failed to start UDP cursor channel (\(error.localizedDescription)); using video cursor\n", stderr)
+        }
         writeState("active")
         print("CAPTURE=CGDisplayStream(EventDrivenZeroCopy) READY=1")
         fflush(stdout)
@@ -200,6 +213,7 @@ final class AppRunner {
     func park() {
         guard !isParked else { return }
         isParked = true
+        cursorServer?.setParked(true)
         capture?.stop()
         server?.disconnectClient()
         vdisp.park()
@@ -211,12 +225,14 @@ final class AppRunner {
         guard isParked else { return }
         vdisp.unpark()
         isParked = false
+        capture?.setShowCursor(true)
         encoder?.requestKeyFrame()
         do {
             try capture?.start()
         } catch {
             fputs("[main] capture restart error: \(error.localizedDescription)\n", stderr)
         }
+        cursorServer?.setParked(false)
         writeState("active")
         fputs("[main] unparked: virtual display restored, capture resumed\n", stderr)
     }
@@ -224,6 +240,7 @@ final class AppRunner {
     func stop() {
         heartbeatTimer?.cancel()
         statsTimer?.cancel()
+        cursorServer?.stop()
         capture?.stop()
         server?.stop()
         encoder?.stop()

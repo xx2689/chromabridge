@@ -28,9 +28,9 @@ cat > "${APP}/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key>
   <string>APPL</string>
   <key>CFBundleShortVersionString</key>
-  <string>0.2.3</string>
+  <string>0.3.0</string>
   <key>CFBundleVersion</key>
-  <string>5</string>
+  <string>6</string>
   <key>CFBundleIconFile</key>
   <string>ChromaBridge</string>
   <key>LSMinimumSystemVersion</key>
@@ -46,6 +46,7 @@ swiftc -O \
   -target arm64-apple-macos14.0 \
   -import-objc-header "${SRC}/BridgeHeader.h" \
   -framework Foundation \
+  -framework AppKit \
   -framework CoreGraphics \
   -framework CoreVideo \
   -framework CoreMedia \
@@ -55,6 +56,7 @@ swiftc -O \
   "${SRC}/Encoder.swift" \
   "${SRC}/Capture.swift" \
   "${SRC}/Server.swift" \
+  "${SRC}/CursorServer.swift" \
   "${SRC}/main.swift" \
   -o "${SENDER_BIN}"
 
